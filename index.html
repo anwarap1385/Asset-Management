@@ -1,0 +1,74 @@
+// Add your Alpha Vantage Key here
+const API_KEY = 'YOUR_FREE_KEY_HERE';
+
+// 1. Refresh Bursa Malaysia Data from Live API
+async function refreshBursaData() {
+    const btn = document.querySelector('button[onclick="refreshBursaData()"]');
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Updating...';
+    
+    // Filter only Equity assets that have a ticker number (e.g., '1155')
+    const stockAssets = portfolioData.filter(a => a.category === 'Equity Market Assets' && a.id.startsWith('EM'));
+
+    for (let asset of stockAssets) {
+        // Extract the 4-digit ticker from name like "Maybank (1155)"
+        const tickerMatch = asset.name.match(/\((\d{4})\)/);
+        if (!tickerMatch) continue;
+
+        const ticker = `${tickerMatch[1]}.KLS`;
+        const url = `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${ticker}&apikey=${API_KEY}`;
+
+        try {
+            const response = await fetch(url);
+            const data = await response.json();
+            
+            if (data["Global Quote"] && data["Global Quote"]["05. price"]) {
+                const newPrice = parseFloat(data["Global Quote"]["05. price"]);
+                
+                // Update asset values
+                asset.marketPrice = newPrice;
+                asset.currentValue = asset.quantity * newPrice;
+                asset.gainLoss = asset.currentValue - asset.purchaseValue;
+                asset.gainLossPercent = ((asset.gainLoss / asset.purchaseValue) * 100).toFixed(2);
+            }
+            // Small delay to respect free API rate limits (5 calls/min)
+            await new Promise(resolve => setTimeout(resolve, 1000)); 
+        } catch (error) {
+            console.error(`Error fetching ${ticker}:`, error);
+        }
+    }
+
+    btn.innerHTML = '<i class="fas fa-sync-alt"></i> Refresh Market Prices';
+    alert("Portfolio synced with Bursa Malaysia live prices!");
+    initDashboard(); 
+}
+
+// 2. Add Own Asset & Integrate with Calculations
+function saveNewAsset() {
+    const name = document.getElementById('newName').value;
+    const category = document.getElementById('newCat').value;
+    const qty = parseFloat(document.getElementById('newQty').value) || null;
+    const price = parseFloat(document.getElementById('newPrice').value);
+    const date = document.getElementById('newDate').value;
+
+    const newAsset = {
+        id: 'USER' + Date.now().toString().slice(-4),
+        name: name,
+        category: category,
+        subCategory: category === 'Equity Market Assets' ? 'Stocks' : 'Personal Assets',
+        purchaseValue: qty ? (qty * price) : price,
+        currentValue: qty ? (qty * price) : price, 
+        quantity: qty,
+        purchasePrice: price,
+        marketPrice: price,
+        purchaseDate: date,
+        gainLoss: 0,
+        gainLossPercent: 0
+    };
+
+    // Add to main data array
+    portfolioData.push(newAsset);
+    
+    // Re-filter and refresh UI
+    resetFilters(); 
+    closeModal();
+}
